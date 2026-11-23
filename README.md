@@ -29,7 +29,8 @@ Company/branch IDs, venue name, logo, contact details, address, and APP/DL links
 are populated from that response; a missing or invalid configuration is shown
 instead of silently using another venue's details.
 The tenant asset folder is inferred from the configured logo path and is reused
-for API-provided event and game images.
+for API-provided event and game images. Gallery media uses the gallery API host's
+root for its returned image and video paths.
 
 Set these environment variables before starting local development to configure
 the API targets. Restaurant API endpoint paths are appended to the configured
@@ -38,14 +39,40 @@ the API targets. Restaurant API endpoint paths are appended to the configured
 ```bash
 NEXT_PUBLIC_RESTAURANT_API_BASE_URL=https://restaurents-api.cylsys.com/api/
 NEXT_PUBLIC_EVENTS_API_BASE_URL=https://fumesandflavoursapi.cylsysuat.com
+NEXT_PUBLIC_GALLERY_API_BASE_URL=https://restaurents-api.cylsys.com/api
+# Optional override; by default header modules use the restaurant API base URL.
+# NEXT_PUBLIC_HEADER_MODULES_API_URL=https://fumesandflavoursapi.cylsysuat.com/api/Modules/GetHeadreModules
 # NEXT_PUBLIC_WEBSITE_CONFIG_API_URL=https://fumesandflavoursapi.cylsysuat.com/api/WebsiteUrl/by-domain
 NEXT_PUBLIC_WEBSITE_CONFIG_API_URL=https://restaurents-api.cylsys.com/api/WebsiteUrl/by-domain
 ```
 
+The header-modules endpoint defaults to
+`https://restaurents-api.cylsys.com/api/Modules/GetHeadreModules` and receives
+the active website's company and branch IDs. Set
+`NEXT_PUBLIC_HEADER_MODULES_API_URL` to use another environment.
+Active module groups and their names/subtitles are displayed in the footer. To
+manage navigation and linked footer content from the admin panel, return an
+optional `url` for each module. The footer has venue defaults for Instagram,
+Facebook, TikTok, WhatsApp, Google Reviews, and Google Maps when those API
+modules do not yet include a URL; an API-provided URL takes precedence. Update
+the module `url` fields from the admin panel to manage these destinations.
+Modules in a group with
+`headerCode: "PRIMARY_NAVIGATION"` are added to the main navigation; URLs in
+other groups are rendered as footer links. Use root-relative paths for this
+website or absolute HTTP(S) URLs for other sites. PlayStation and Board Games
+continue to use the configured `DL` domain from `domainsJson`; the links
+preserve the current query string for table/session context. Include a domain
+entry with `appType: "DL"` and its absolute `url` in `domainsJson`. The API
+must allow CORS requests from the website domain.
+
+The gallery loads images and videos directly from `Gallery/GetImageList` and
+`Gallery/GetVideoList` using the active website's company and branch IDs. The
+gallery API defaults to production; set `NEXT_PUBLIC_GALLERY_API_BASE_URL` to
+the UAT API when needed. The API must allow CORS requests from the website
+domain.
+
 For local previews, `NEXT_PUBLIC_WEBSITE_DOMAIN` can override `localhost` with a
-domain registered in the website configuration service. The configuration
-service allows the website origin through CORS, so the static website can call
-the API directly.
+domain registered in the website configuration service.
 
 ## Structure
 
@@ -74,7 +101,7 @@ src/
     live-sports/        SportsSchedule — search, sport/status/month filters, pagination
     events/             EventsSchedule — API-fed live/upcoming/past events
 
-  data/                 Bundled gallery and legacy page data
+  data/                 Legacy page data
 
   lib/                  site.ts (API endpoints and internal navigation),
                         site-config.ts (domain response types and helpers),
@@ -91,10 +118,9 @@ src/
   Vibes, Roboto, Playfair Display) rather than `next/font`, since the sandboxed build
   environment here can't reach `fonts.googleapis.com` at build time — functionally identical
   once deployed with normal internet access.
-- **Tenant-fed pages**: the site profile, events, games, and sports use API data; booking
-  links use the IDs resolved for the active domain. Gallery assets and
-  editorial landing-page content remain bundled because the website configuration response
-  does not contain those content collections.
+- **Tenant-fed pages**: the site profile, gallery, events, games, and sports use API data; booking
+  links use the IDs resolved for the active domain. Editorial landing-page content remains
+  bundled because the website configuration response does not contain those content collections.
 - **Reservations**: all table, event, sports, and gaming booking links open the configured APP
   checkout with the venue IDs and checkout parameters used by the Digital Lounge flow.
 - **Animations**: the original used GSAP (loaded from a CDN) for the hero fade-in. That's

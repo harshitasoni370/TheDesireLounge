@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import galleryData from "@/data/gallery.json";
+import { useSearchParams } from "next/navigation";
+import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { GALLERY_API_BASE_URL, GALLERY_API_ENDPOINTS, GALLERY_ASSET_BASE_URL } from "@/lib/site";
 
 interface GalleryImage {
   src: string;
@@ -17,25 +19,14 @@ interface GalleryVideo {
   alt: string;
 }
 
-const CATEGORY_ORDER = ["category", "food", "beverages", "shisha"];
 const PAGE_SIZE = 16;
 
-const IMAGE_FILTERS: { value: string; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "food", label: "Food" },
-  { value: "beverages", label: "Drinks" },
-  { value: "shisha", label: "Shisha" },
-  { value: "category", label: "Categories" },
-];
-
-function sortImages(items: GalleryImage[]) {
-  return [...items].sort((a, b) => {
-    const ai = CATEGORY_ORDER.indexOf(a.category);
-    const bi = CATEGORY_ORDER.indexOf(b.category);
-    if (ai !== bi) return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
-    return a.name.localeCompare(b.name, "en", { numeric: true });
-  });
-}
+const CATEGORY_LABELS: Record<string, string> = {
+  beverages: "Drinks",
+  category: "Categories",
+  food: "Food",
+  shisha: "Shisha",
+};
 
 function getVideoTitle(video: GalleryVideo) {
   if (/^whatsapp video/i.test(video.name)) return "Desire Lounge Experience";
@@ -43,16 +34,165 @@ function getVideoTitle(video: GalleryVideo) {
 }
 
 type LightboxItem = { kind: "image"; item: GalleryImage } | { kind: "video"; item: GalleryVideo };
+type ApiRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is ApiRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractItems(payload: unknown, endpoint: string, depth = 0): ApiRecord[] {
+  if (Array.isArray(payload)) {
+    if (!payload.every(isRecord)) throw new Error(`${endpoint} returned an invalid item.`);
+    return payload;
+  }
+  if (!isRecord(payload) || depth > 4) {
+    throw new Error(`${endpoint} returned an unsupported response.`);
+  }
+
+  for (const key of Object.keys(payload)) {
+    if (["items", "data", "result", "results", "records", "value"].includes(key.toLowerCase())) {
+      const value = payload[key];
+      if (Array.isArray(value)) {
+        if (!value.every(isRecord)) throw new Error(`${endpoint} returned an invalid item.`);
+        return value;
+      }
+      if (isRecord(value)) return extractItems(value, endpoint, depth + 1);
+    }
+  }
+
+  throw new Error(`${endpoint} response did not contain a gallery item list.`);
+}
+
+function readText(record: ApiRecord, ...fieldNames: string[]) {
+  for (const fieldName of fieldNames) {
+    const key = Object.keys(record).find((candidate) => candidate.toLowerCase() === fieldName.toLowerCase());
+    const value = key ? record[key] : undefined;
+    if (typeof value === "string" || typeof value === "number") {
+      const text = String(value).trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
+function isActive(record: ApiRecord) {
+  const key = Object.keys(record).find((candidate) => candidate.toLowerCase() === "isactive");
+  const value = key ? record[key] : undefined;
+  return value !== false && value !== "false";
+}
+
+function resolveGalleryAsset(path: string) {
+  return new URL(path, `${GALLERY_ASSET_BASE_URL}/`).toString();
+}
+
+function normalizeImages(items: ApiRecord[]): GalleryImage[] {
+  return items
+    .filter(isActive)
+    .map((item) => {
+      const path = readText(item, "imagePath");
+      if (!path) throw new Error("Gallery image response contains an item without imagePath.");
+      const name = path.split("/").pop() || path;
+      const category = readText(item, "category", "categoryName").toLowerCase();
+      return {
+        src: resolveGalleryAsset(path),
+        name,
+        category,
+        alt: `Gallery photo ${name}`,
+      };
+    });
+}
+
+function normalizeVideos(items: ApiRecord[]): GalleryVideo[] {
+  return items
+    .filter(isActive)
+    .map((item) => {
+      const path = readText(item, "videoPath");
+      if (!path) throw new Error("Gallery video response contains an item without videoPath.");
+      const name = path.split("/").pop() || path;
+      const ext = name.split(".").pop() || "";
+      return {
+        src: resolveGalleryAsset(path),
+        name,
+        ext,
+        alt: `Gallery video ${name}`,
+      };
+    });
+}
+
+async function fetchGalleryItems(
+  endpoint: string,
+  params: URLSearchParams,
+  signal: AbortSignal,
+): Promise<ApiRecord[]> {
+  const url = new URL(`${GALLERY_API_BASE_URL}${endpoint}`);
+  url.search = params.toString();
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`Gallery API returned ${response.status} for ${endpoint}.`);
+  return extractItems(await response.json(), endpoint);
+}
 
 export function GalleryGrid() {
-  const images = useMemo(() => sortImages(galleryData.images as GalleryImage[]), []);
-  const videos = galleryData.videos as GalleryVideo[];
+  const site = useSiteConfig();
+  const searchParams = useSearchParams();
+  const companyId = searchParams.get("companyId") || searchParams.get("cid") || site.companyId;
+  const branchId = searchParams.get("branchId") || searchParams.get("bid") || site.branchId;
 
+  const [images, setImages] = useState<GalleryImage[]>([]);
+  const [videos, setVideos] = useState<GalleryVideo[]>([]);
+  const [loadedRequestKey, setLoadedRequestKey] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ requestKey: string; message: string } | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [tab, setTab] = useState<"images" | "videos">("images");
   const [filter, setFilter] = useState("all");
   const [shown, setShown] = useState(PAGE_SIZE);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [failedVideoSrc, setFailedVideoSrc] = useState<string | null>(null);
+  const requestKey = `${companyId}:${branchId}:${retryKey}`;
+  const isLoading = loadedRequestKey !== requestKey;
+  const error = loadError?.requestKey === requestKey ? loadError.message : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const imageParams = new URLSearchParams({
+      companyId,
+      branchId,
+      pageNumber: "1",
+      pageSize: "26",
+    });
+    const videoParams = new URLSearchParams({
+      companyId,
+      branchId,
+      pageNumber: "1",
+      pageSize: "30",
+    });
+
+    Promise.all([
+      fetchGalleryItems(GALLERY_API_ENDPOINTS.images, imageParams, controller.signal),
+      fetchGalleryItems(GALLERY_API_ENDPOINTS.videos, videoParams, controller.signal),
+    ])
+      .then(([imageItems, videoItems]) => {
+        setImages(normalizeImages(imageItems));
+        setVideos(normalizeVideos(videoItems));
+        setFilter("all");
+        setShown(PAGE_SIZE);
+        setLightboxIndex(null);
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        const cause = reason instanceof Error ? reason : new Error(String(reason));
+        console.error("Unable to load gallery media.", cause);
+        setLoadError({ requestKey, message: cause.message });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadedRequestKey(requestKey);
+      });
+
+    return () => controller.abort();
+  }, [branchId, companyId, requestKey]);
 
   useEffect(() => {
     const selectVideoTabFromHash = () => {
@@ -75,6 +215,19 @@ export function GalleryGrid() {
     setFilter(next);
     setShown(PAGE_SIZE);
   }
+
+  const imageFilters = useMemo(() => {
+    const categories = [...new Set(images.map((image) => image.category).filter(Boolean))];
+    return [
+      { value: "all", label: "All" },
+      ...categories.map((category) => ({
+        value: category,
+        label:
+          CATEGORY_LABELS[category] ||
+          category.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+      })),
+    ];
+  }, [images]);
 
   const list = useMemo(() => {
     if (tab === "videos") return videos;
@@ -158,7 +311,7 @@ export function GalleryGrid() {
 
           {tab === "images" && (
             <div className="gallery-filters" role="group" aria-label="Image categories">
-              {IMAGE_FILTERS.map((f) => (
+              {imageFilters.map((f) => (
                 <button
                   key={f.value}
                   type="button"
@@ -172,7 +325,11 @@ export function GalleryGrid() {
           )}
 
           <p className="gallery-meta" aria-live="polite">
-            {list.length === 0
+            {isLoading
+              ? "Loading gallery..."
+              : error
+                ? "Gallery could not be loaded."
+                : list.length === 0
               ? tab === "videos"
                 ? "No videos found."
                 : "No photos in this category."
@@ -181,7 +338,16 @@ export function GalleryGrid() {
         </div>
 
         <div className="gallery-mosaic gallery-mosaic--feed" id="gallery-mosaic">
-          {tab === "images"
+          {error ? (
+            <div role="alert">
+              <p>{error}</p>
+              <button type="button" className="btn btn-ghost" onClick={() => setRetryKey((key) => key + 1)}>
+                Retry
+              </button>
+            </div>
+          ) : isLoading ? (
+            <p role="status">Loading gallery...</p>
+          ) : tab === "images"
             ? (visible as GalleryImage[]).map((img, i) => (
                 <button type="button" key={img.src} className="gallery-mosaic__item" onClick={() => openLightbox(i)}>
                   <img src={img.src} alt={img.alt} loading="lazy" />

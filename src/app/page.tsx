@@ -5,7 +5,6 @@ import { MenuPreview } from "@/components/home/MenuPreview";
 import { Hubs } from "@/components/home/Hubs";
 import { GalleryTeaser } from "@/components/home/GalleryTeaser";
 import { Reviews } from "@/components/home/Reviews";
-import { ReserveForm } from "@/components/home/ReserveForm";
 
 export const metadata: Metadata = {
   title: "Home",
@@ -71,11 +70,6 @@ export default function HomePage() {
       <Hubs />
       <GalleryTeaser />
       <Reviews />
-      <section className="home-reserve" id="reserve" aria-labelledby="reserve-heading">
-        <div className="home-container">
-          <ReserveForm />
-        </div>
-      </section>
     </main>
   );
 }

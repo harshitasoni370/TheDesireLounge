@@ -12,7 +12,6 @@ const eventsApiBaseUrl = (
   // "https://fumesandflavoursapi.cylsysuat.com"
   "https://restaurents-api.cylsys.com"
 ).replace(/\/+$/, "");
-
 const nextConfig: NextConfig = {
   output: "export",
   images: {

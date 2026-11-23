@@ -3,9 +3,20 @@
 import Link from "next/link";
 import Image from "next/image";
 import { BookingLink } from "@/components/booking/BookingLink";
-import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import {
+  useHeaderModuleGroups,
+  useHeaderModulesStatus,
+  useSiteConfig,
+} from "@/components/providers/SiteConfigProvider";
 import { getBookingCheckoutUrl } from "@/lib/booking";
-import { getDomainUrl, getMapsUrl, getPhoneDisplay, getPhoneHref } from "@/lib/site-config";
+import {
+  getDomainUrl,
+  getMapsUrl,
+  getPhoneDisplay,
+  getPhoneHref,
+  getWhatsAppHref,
+  type SiteConfig,
+} from "@/lib/site-config";
 
 const QUICK_LINKS = [
   { label: "Sports", href: "/live-sports" },
@@ -17,8 +28,90 @@ const QUICK_LINKS = [
   { label: "Reservations", href: "/#reserve" },
 ];
 
+const DEFAULT_SOCIAL_URLS: Record<string, string> = {
+  instagram: "https://www.instagram.com/desire_lounge_dubai",
+  facebook: "https://www.facebook.com/desiresheeshalounge",
+  tiktok: "https://www.tiktok.com/@desiresheshalounge",
+  "google reviews": "https://g.page/r/CTqZiSxwUeXCEBM/review",
+};
+
+function getStayConnectedUrl(name: string, configuredUrl: string | null, site: SiteConfig, mapsUrl: string) {
+  if (configuredUrl) return configuredUrl;
+
+  const moduleName = name.trim().toLowerCase();
+  if (moduleName.includes("whatsapp")) return getWhatsAppHref(site);
+  if (moduleName.includes("google maps")) return mapsUrl;
+  const defaultEntry = Object.entries(DEFAULT_SOCIAL_URLS).find(([label]) => moduleName.includes(label));
+  return defaultEntry?.[1] || "";
+}
+
+function getStayConnectedIcon(name: string) {
+  const iconName = name.toLowerCase();
+
+  if (iconName.includes("instagram")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  if (iconName.includes("facebook")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M13.5 21v-8h2.7l.4-3.1h-3.1V8c0-.9.3-1.5 1.6-1.5h1.7V3.7c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.1H7.3V13h2.8v8h3.4Z" />
+      </svg>
+    );
+  }
+  if (iconName.includes("tiktok")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M19.6 8.3a6.6 6.6 0 0 1-4-1.3v7.1a5.6 5.6 0 1 1-4.8-5.5v3.2a2.4 2.4 0 1 0 1.6 2.3V3h3.2c.2 2 1.8 3.6 4 3.8v1.5Z" />
+      </svg>
+    );
+  }
+  if (iconName.includes("whatsapp")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <path d="M20.2 11.7a8.2 8.2 0 0 1-12.1 7.2L4 20l1.1-4a8.2 8.2 0 1 1 15.1-4.3Z" />
+        <path d="M9 8.4c.2-.4.4-.4.7-.4h.4c.2 0 .4.1.5.4l.7 1.7c.1.2 0 .4-.1.6l-.5.6c-.2.2-.2.4 0 .7.5.8 1.2 1.5 2 2 .3.2.5.2.7-.1l.7-.8c.2-.2.4-.2.6-.1l1.6.8c.3.1.4.3.4.5 0 .4-.2 1.2-.8 1.6-.5.4-1.1.6-1.9.4-1-.2-2.2-.8-3.6-2-1.1-1-2-2.3-2.3-3.3-.3-.9 0-1.7.4-2.2.2-.2.4-.4.5-.4Z" />
+      </svg>
+    );
+  }
+  if (iconName.includes("google reviews")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.8 14.8 8.5l6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9L12 2.8Z" fill="currentColor" />
+        <path d="M10.3 12.1h4.2v1.7h-2.5v2.3h-1.7v-4Z" fill="#080808" />
+      </svg>
+    );
+  }
+  if (iconName.includes("google maps")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12h8M12 8v8" />
+    </svg>
+  );
+}
+
 export function SiteFooter() {
   const site = useSiteConfig();
+  const headerModuleGroups = useHeaderModuleGroups();
+  const { status: headerModulesStatus, error: headerModulesError, retry: retryHeaderModules } = useHeaderModulesStatus();
+  const stayConnectedGroup = headerModuleGroups.find(
+    (group) => group.headerCode.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_") === "STAY_CONNECTED",
+  );
+  const stayConnectedModules = stayConnectedGroup?.modules ?? [];
   const appUrl = getDomainUrl(site, "APP");
   const reservationUrl = getBookingCheckoutUrl(site);
   const phoneHref = getPhoneHref(site);
@@ -36,14 +129,55 @@ export function SiteFooter() {
           </Link>
           <div className="home-divider" aria-hidden="true" />
           <p>{site.branchName || site.siteName}{site.address ? ` — ${site.address}` : ""}</p>
-          <div className="home-footer__social" aria-label="Location">
-            {mapsUrl && (
-              <a href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label="Google Maps">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                  <circle cx="12" cy="10" r="3" />
-                </svg>
-              </a>
+          <div className="home-footer__stay-connected">
+            {headerModulesStatus === "loading" && <p role="status">Loading social links…</p>}
+            {headerModulesStatus === "failed" && (
+              <p role="status" title={headerModulesError?.message}>
+                Social links are temporarily unavailable.
+                <button className="home-link" type="button" onClick={retryHeaderModules}>
+                  Retry
+                </button>
+              </p>
+            )}
+            {headerModulesStatus === "loaded" && stayConnectedModules.length === 0 && mapsUrl && (
+              <div className="home-footer__social" role="group" aria-label="Stay connected links">
+                <a className="home-footer__social-item" href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label="Google Maps">
+                  <span className="home-footer__social-icon">{getStayConnectedIcon("Google Maps")}</span>
+                </a>
+              </div>
+            )}
+            {stayConnectedModules.length > 0 && (
+              <div className="home-footer__social" role="group" aria-label="Stay connected links">
+                {stayConnectedModules.map((module) => {
+                  const href = getStayConnectedUrl(module.moduleName, module.url, site, mapsUrl);
+                  const isInternal = href.startsWith("/") && !href.startsWith("//");
+                  const contents = (
+                    <span className="home-footer__social-icon">{getStayConnectedIcon(module.moduleName)}</span>
+                  );
+                  return href ? (
+                    <a
+                      className="home-footer__social-item"
+                      key={module.uidModuleId}
+                      href={href}
+                      target={isInternal ? undefined : "_blank"}
+                      rel={isInternal ? undefined : "noopener noreferrer"}
+                      aria-label={module.moduleName}
+                    >
+                      {contents}
+                    </a>
+                  ) : (
+                    <span
+                      className="home-footer__social-item"
+                      key={module.uidModuleId}
+                      role="img"
+                      aria-label={module.moduleName}
+                      title={module.moduleName}
+                    >
+                      {contents}
+                    </span>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>

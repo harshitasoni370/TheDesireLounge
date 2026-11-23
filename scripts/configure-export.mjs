@@ -24,9 +24,9 @@ if (
 
 const configPath = join(process.cwd(), "out", "web.config");
 const webConfig = readFileSync(configPath, "utf8");
-const placeholder = "__WEBSITE_CONFIG_API_UPSTREAM__";
+const websiteConfigPlaceholder = "__WEBSITE_CONFIG_API_UPSTREAM__";
 
-if (!webConfig.includes(placeholder)) {
+if (!webConfig.includes(websiteConfigPlaceholder)) {
   throw new Error(`Could not find the website configuration API placeholder in ${configPath}.`);
 }
 
@@ -34,5 +34,4 @@ const xmlSafeUpstream = websiteConfigApiUpstream.replace(/[&<>"']/g, (character)
   const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
   return entities[character];
 });
-
-writeFileSync(configPath, webConfig.replace(placeholder, xmlSafeUpstream));
+writeFileSync(configPath, webConfig.replace(websiteConfigPlaceholder, xmlSafeUpstream));

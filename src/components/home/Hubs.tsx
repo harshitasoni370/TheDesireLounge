@@ -1,6 +1,14 @@
+"use client";
+
 import Link from "next/link";
+import { LoungeLink } from "@/components/layout/LoungeLink";
+import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { getDomainUrl } from "@/lib/site-config";
 
 export function Hubs() {
+  const site = useSiteConfig();
+  const loungeUrl = getDomainUrl(site, "DL") || "https://dl.thedesirelounge.com";
+
   return (
     <section className="home-hubs" aria-label="Live sports, offers and gaming">
       <div className="home-container home-hubs__grid">
@@ -38,9 +46,9 @@ export function Hubs() {
               <li>Big Screen Experience</li>
               <li>Group Play &amp; Tournaments</li>
             </ul>
-            <a href="/playstation" className="home-link">
+            <LoungeLink href="/playstation" baseUrl={loungeUrl} className="home-link">
               Explore Gaming →
-            </a>
+            </LoungeLink>
           </div>
         </article>
       </div>

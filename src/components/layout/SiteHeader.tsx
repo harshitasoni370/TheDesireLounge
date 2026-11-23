@@ -5,13 +5,15 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { BookingLink } from "@/components/booking/BookingLink";
+import { LoungeLink } from "@/components/layout/LoungeLink";
 import { NAV_LINKS, NAV_LINKS_TAIL, GAMING_LINKS, type NavLinkItem } from "@/lib/site";
 import { getBookingCheckoutUrl } from "@/lib/booking";
 import { getDomainUrl } from "@/lib/site-config";
-import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { useHeaderModuleGroups, useSiteConfig } from "@/components/providers/SiteConfigProvider";
 
 export function SiteHeader() {
   const site = useSiteConfig();
+  const headerModuleGroups = useHeaderModuleGroups();
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
@@ -47,8 +49,17 @@ export function SiteHeader() {
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   const appUrl = getDomainUrl(site, "APP");
-  const loungeUrl = getDomainUrl(site, "DL");
+  const loungeUrl = getDomainUrl(site, "DL") || "https://dl.thedesirelounge.com";
   const reservationUrl = getBookingCheckoutUrl(site);
+  const primaryNavigation = headerModuleGroups.find(
+    (group) => group.headerCode.toUpperCase() === "PRIMARY_NAVIGATION",
+  );
+  const staticLabels = new Set(
+    [...NAV_LINKS, ...NAV_LINKS_TAIL, ...GAMING_LINKS].map((item) => item.label.toLowerCase()),
+  );
+  const extraNavigation = (primaryNavigation?.modules ?? []).filter(
+    (module) => module.url && !staticLabels.has(module.moduleName.toLowerCase()),
+  );
   const renderNavLink = (item: NavLinkItem) =>
     item.external ? (
       <a key={item.label} href={item.href} className="site-nav__link" onClick={closeMobileNav}>
@@ -109,12 +120,39 @@ export function SiteHeader() {
             </button>
             <div className="site-nav__dropdown" id="gaming-nav-menu">
               {GAMING_LINKS.map((link) => (
-                <a key={link.label} href={link.href} className="site-nav__dropdown-link" rel="noopener noreferrer" onClick={closeMobileNav}>
+                <LoungeLink
+                  key={link.label}
+                  baseUrl={loungeUrl}
+                  href={link.href}
+                  className="site-nav__dropdown-link"
+                  onClick={closeMobileNav}
+                >
                   {link.label}
-                </a>
+                </LoungeLink>
               ))}
             </div>
           </div>
+
+          {extraNavigation.map((module) => {
+            const href = module.url;
+            if (!href) return null;
+            const isInternal = href.startsWith("/") && !href.startsWith("//");
+            return isInternal ? (
+              <Link
+                key={module.uidModuleId}
+                href={href}
+                className={`site-nav__link${isActive(href.split("?")[0]) ? " is-active" : ""}`}
+                aria-current={isActive(href.split("?")[0]) ? "page" : undefined}
+                onClick={closeMobileNav}
+              >
+                {module.moduleName}
+              </Link>
+            ) : (
+              <a key={module.uidModuleId} href={href} className="site-nav__link" onClick={closeMobileNav}>
+                {module.moduleName}
+              </a>
+            );
+          })}
 
           {NAV_LINKS_TAIL.map((item) => (
             <Link

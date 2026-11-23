@@ -2,10 +2,19 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { WEBSITE_CONFIG_API_URL } from "@/lib/site";
+import { HEADER_MODULES_API_URL, WEBSITE_CONFIG_API_URL } from "@/lib/site";
+import { getHeaderModuleGroups, type HeaderModuleGroup } from "@/lib/header-modules";
 import { getDomainUrl, getSiteConfig, type SiteConfig } from "@/lib/site-config";
 
 const SiteConfigContext = createContext<SiteConfig | null>(null);
+const HeaderModulesContext = createContext<HeaderModuleGroup[] | null>(null);
+type HeaderModulesStatus = {
+  status: "loading" | "loaded" | "failed";
+  error: Error | null;
+  retry: () => void;
+};
+type HeaderModulesLoadState = Pick<HeaderModulesStatus, "status" | "error">;
+const HeaderModulesStatusContext = createContext<HeaderModulesStatus | null>(null);
 
 export function useSiteConfig() {
   const site = useContext(SiteConfigContext);
@@ -13,9 +22,27 @@ export function useSiteConfig() {
   return site;
 }
 
+export function useHeaderModuleGroups() {
+  const groups = useContext(HeaderModulesContext);
+  if (!groups) throw new Error("useHeaderModuleGroups must be used inside SiteConfigProvider.");
+  return groups;
+}
+
+export function useHeaderModulesStatus() {
+  const state = useContext(HeaderModulesStatusContext);
+  if (!state) throw new Error("useHeaderModulesStatus must be used inside SiteConfigProvider.");
+  return state;
+}
+
 export function SiteConfigProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [site, setSite] = useState<SiteConfig | null>(null);
+  const [headerModuleGroups, setHeaderModuleGroups] = useState<HeaderModuleGroup[]>([]);
+  const [headerModulesStatus, setHeaderModulesStatus] = useState<HeaderModulesLoadState>({
+    status: "loading",
+    error: null,
+  });
+  const [headerModulesRetryKey, setHeaderModulesRetryKey] = useState(0);
   const [error, setError] = useState<Error | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
@@ -43,6 +70,40 @@ export function SiteConfigProvider({ children }: { children: React.ReactNode }) 
 
     return () => controller.abort();
   }, [retryKey]);
+
+  useEffect(() => {
+    if (!site) return;
+
+    const controller = new AbortController();
+
+    Promise.resolve()
+      .then(() => {
+        const url = new URL(HEADER_MODULES_API_URL);
+        url.searchParams.set("companyId", site.companyId);
+        url.searchParams.set("branchId", site.branchId);
+        return fetch(url, {
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+          cache: "no-store",
+        });
+      })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Header modules API returned ${response.status}.`);
+        return response.json() as Promise<unknown>;
+      })
+      .then((payload) => {
+        setHeaderModuleGroups(getHeaderModuleGroups(payload));
+        setHeaderModulesStatus({ status: "loaded", error: null });
+      })
+      .catch((reason: unknown) => {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        const cause = reason instanceof Error ? reason : new Error(String(reason));
+        console.error("Unable to load header modules.", cause);
+        setHeaderModulesStatus({ status: "failed", error: cause });
+      });
+
+    return () => controller.abort();
+  }, [site, headerModulesRetryKey]);
 
   useEffect(() => {
     if (!site) return;
@@ -94,5 +155,22 @@ export function SiteConfigProvider({ children }: { children: React.ReactNode }) 
     );
   }
 
-  return <SiteConfigContext.Provider value={site}>{children}</SiteConfigContext.Provider>;
+  return (
+    <SiteConfigContext.Provider value={site}>
+      <HeaderModulesContext.Provider value={headerModuleGroups}>
+        <HeaderModulesStatusContext.Provider
+          value={{
+            ...headerModulesStatus,
+            retry: () => {
+              setHeaderModuleGroups([]);
+              setHeaderModulesStatus({ status: "loading", error: null });
+              setHeaderModulesRetryKey((key) => key + 1);
+            },
+          }}
+        >
+          {children}
+        </HeaderModulesStatusContext.Provider>
+      </HeaderModulesContext.Provider>
+    </SiteConfigContext.Provider>
+  );
 }
