@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getBookingCheckoutUrl, withBookingDeviceId } from "@/lib/booking";
 import { RESTAURANT_API_BASE_URL, RESTAURANT_API_ENDPOINTS } from "@/lib/site";
-import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { useDataRefreshVersion, useSiteConfig } from "@/components/providers/SiteConfigProvider";
 import { getAssetUrl } from "@/lib/site-config";
 
 type Game = {
@@ -33,6 +33,7 @@ function imageUrl(game: Game, site: ReturnType<typeof useSiteConfig>) {
 
 export function GamesPage({ type }: { type: GameType }) {
   const site = useSiteConfig();
+  const refreshVersion = useDataRefreshVersion();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
   const companyId = searchParams.get("companyId") || searchParams.get("cid") || site.companyId;
@@ -74,10 +75,14 @@ export function GamesPage({ type }: { type: GameType }) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         const cause = error instanceof Error ? error : new Error(String(error));
         console.error("Games API unavailable.", cause);
-        setGameResponse({ key: requestKey, games: [], error: cause });
+        setGameResponse((current) =>
+          current.key === requestKey && current.error === null
+            ? current
+            : { key: requestKey, games: [], error: cause },
+        );
       });
     return () => controller.abort();
-  }, [branchId, companyId, requestKey, type]);
+  }, [branchId, companyId, refreshVersion, requestKey, type]);
 
   const visibleGames = useMemo(
     () => games.filter((game) => `${game.name} ${game.categoryName} ${game.difficulty}`.toLowerCase().includes(query.toLowerCase())),

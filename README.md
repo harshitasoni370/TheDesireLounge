@@ -9,47 +9,41 @@ original static `thedesirelounge.com` site, matching the original design pixel-f
 ```bash
 npm install
 npm run dev      # http://localhost:3000
+npm run dev:thedesirelounge # http://thedesirelounge.localhost:3000
 npm run build    # static production export in out/
 ```
 
 For IIS deployment, upload the complete `out/` folder. It contains the generated
 pages, `images/` assets, and `web.config` from `public/`.
 
-## Domain-based website configuration
+## API environment
 
-The static export calls
-<!-- `https://fumesandflavoursapi.cylsysuat.com/api/WebsiteUrl/by-domain`
- -->
- `https://restaurents-api.cylsys.com/api/WebsiteUrl/by-domain`
- directly
-and sends the current hostname as the `domain` query parameter. To use another
-configuration endpoint, set `NEXT_PUBLIC_WEBSITE_CONFIG_API_URL` to its full
-URL before building.
+All API requests (website configuration, header modules, sports, games, events,
+and gallery) use one base URL selected in [api-config.ts](./src/lib/api-config.ts).
+UAT uses `https://fumesandflavoursapi.cylsysuat.com/api`; production uses
+`https://restaurents-api.cylsys.com/api`.
+
+Build the environment you need:
+
+```bash
+npm run build:uat
+npm run build:production
+```
+
+`npm run build` defaults to production. Each command creates `out/`; upload the
+complete folder for that environment. No per-API URL changes are needed.
+
+The website configuration request sends the current hostname as the `domain`
+query parameter.
 Company/branch IDs, venue name, logo, contact details, address, and APP/DL links
 are populated from that response; a missing or invalid configuration is shown
 instead of silently using another venue's details.
 The tenant asset folder is inferred from the configured logo path and is reused
-for API-provided event and game images. Gallery media uses the gallery API host's
-root for its returned image and video paths.
+for API-provided event and game images. Gallery media uses the selected API
+host's root for its returned image and video paths. The selected API must allow
+CORS requests from the website domain.
 
-Set these environment variables before starting local development to configure
-the API targets. Restaurant API endpoint paths are appended to the configured
-`/api` base URL; asset URLs continue to use the API host root.
-
-```bash
-NEXT_PUBLIC_RESTAURANT_API_BASE_URL=https://restaurents-api.cylsys.com/api/
-NEXT_PUBLIC_EVENTS_API_BASE_URL=https://fumesandflavoursapi.cylsysuat.com
-NEXT_PUBLIC_GALLERY_API_BASE_URL=https://restaurents-api.cylsys.com/api
-# Optional override; by default header modules use the restaurant API base URL.
-# NEXT_PUBLIC_HEADER_MODULES_API_URL=https://fumesandflavoursapi.cylsysuat.com/api/Modules/GetHeadreModules
-# NEXT_PUBLIC_WEBSITE_CONFIG_API_URL=https://fumesandflavoursapi.cylsysuat.com/api/WebsiteUrl/by-domain
-NEXT_PUBLIC_WEBSITE_CONFIG_API_URL=https://restaurents-api.cylsys.com/api/WebsiteUrl/by-domain
-```
-
-The header-modules endpoint defaults to
-`https://restaurents-api.cylsys.com/api/Modules/GetHeadreModules` and receives
-the active website's company and branch IDs. Set
-`NEXT_PUBLIC_HEADER_MODULES_API_URL` to use another environment.
+The header-modules endpoint receives the active website's company and branch IDs.
 Active module groups and their names/subtitles are displayed in the footer. To
 manage navigation and linked footer content from the admin panel, return an
 optional `url` for each module. The footer has venue defaults for Instagram,
@@ -66,13 +60,15 @@ entry with `appType: "DL"` and its absolute `url` in `domainsJson`. The API
 must allow CORS requests from the website domain.
 
 The gallery loads images and videos directly from `Gallery/GetImageList` and
-`Gallery/GetVideoList` using the active website's company and branch IDs. The
-gallery API defaults to production; set `NEXT_PUBLIC_GALLERY_API_BASE_URL` to
-the UAT API when needed. The API must allow CORS requests from the website
-domain.
+`Gallery/GetVideoList` using the active website's company and branch IDs.
 
-For local previews, `NEXT_PUBLIC_WEBSITE_DOMAIN` can override `localhost` with a
-domain registered in the website configuration service.
+For local previews of the Desire Lounge site, run
+`npm run dev:thedesirelounge` and open `http://thedesirelounge.localhost:3000`.
+This local-only hostname keeps the live `.com` site reachable and requests the
+website configuration for `thedesirelounge.com`. The API must allow requests
+from the local preview origin. For other local previews,
+`NEXT_PUBLIC_WEBSITE_DOMAIN` can override the hostname with a domain registered
+in the website configuration service.
 
 ## Structure
 

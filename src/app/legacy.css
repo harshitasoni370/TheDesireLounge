@@ -5970,6 +5970,7 @@ button.site-nav__link {
   height: 40px;
   display: grid;
   place-items: center;
+  position: relative;
   border: 1px solid var(--home-gold-border);
   border-radius: 50%;
   transition: color var(--transition), background var(--transition), border-color var(--transition), transform var(--transition);
@@ -5978,6 +5979,17 @@ button.site-nav__link {
 .home-footer__social-icon svg {
   width: 18px;
   height: 18px;
+}
+
+.home-footer__social-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 8px;
+  border-radius: 50%;
+  background: #080808;
 }
 
 .home-footer__social-item:hover .home-footer__social-icon,
@@ -6617,6 +6629,16 @@ button.site-nav__link {
   margin-inline: auto;
   border-radius: 10px;
   border: 1px solid var(--home-gold-border);
+  background: #000;
+}
+
+.gallery-lightbox__figure iframe {
+  display: block;
+  width: min(90vw, 960px);
+  height: min(50.625vw, 540px, 76dvh);
+  margin-inline: auto;
+  border: 1px solid var(--home-gold-border);
+  border-radius: 10px;
   background: #000;
 }
 
@@ -7498,7 +7520,13 @@ button.site-nav__link {
 
 .sports-filters__row--controls {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
+  min-width: 0;
+}
+
+.sports-filters__group {
+  min-width: 0;
 }
 
 .sports-filters__label {
@@ -7513,11 +7541,14 @@ button.site-nav__link {
 .sports-filters .gallery-filters {
   margin: 0;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  overflow: visible;
 }
 
 .sports-search {
   display: grid;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .sports-search .sports-filters__label,
@@ -7570,9 +7601,11 @@ button.site-nav__link {
 .sports-select {
   display: grid;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .sports-select__control {
+  min-width: 0;
   padding: 0.55rem 2.2rem 0.55rem 0.85rem;
   appearance: none;
   background-image:
@@ -7859,6 +7892,11 @@ button.site-nav__link {
   color: #111;
 }
 
+.sports-table__book {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
 .sports-empty {
   margin: 1.5rem 0;
   text-align: center;
@@ -7953,11 +7991,6 @@ button.site-nav__link {
   .sports-filters {
     gap: 1.15rem;
     padding: 1.25rem 1.35rem 1.35rem;
-  }
-
-  .sports-filters .gallery-filters {
-    flex-wrap: wrap;
-    overflow: visible;
   }
 
   .sports-cards {
@@ -8532,12 +8565,14 @@ button.site-nav__link {
   padding-bottom: 3rem;
 }
 
+.cta-banner__actions,
 .catering-cta__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
 }
 
+.cta-banner__actions .gallery-cta__btn,
 .catering-cta .gallery-cta__btn {
   white-space: normal;
 }

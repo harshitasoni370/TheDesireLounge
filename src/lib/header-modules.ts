@@ -52,11 +52,11 @@ function optionalUrl(value: unknown) {
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(url);
-  } catch (error) {
-    throw new Error("Header modules response contains an invalid URL.", { cause: error });
+  } catch {
+    return null;
   }
   if (!["http:", "https:"].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password) {
-    throw new Error("Header modules URLs must use HTTP(S) and cannot include credentials.");
+    return null;
   }
   return parsedUrl.toString();
 }

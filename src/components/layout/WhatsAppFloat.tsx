@@ -10,8 +10,6 @@ export function WhatsAppFloat() {
     whatsappHref && <a
       className="home-whatsapp home-whatsapp--desktop"
       href={whatsappHref}
-      target="_blank"
-      rel="noopener noreferrer"
       aria-label="Chat with us on WhatsApp"
     >
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

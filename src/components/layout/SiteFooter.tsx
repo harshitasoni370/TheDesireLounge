@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { BookingLink } from "@/components/booking/BookingLink";
 import {
   useHeaderModuleGroups,
   useHeaderModulesStatus,
   useSiteConfig,
 } from "@/components/providers/SiteConfigProvider";
-import { getBookingCheckoutUrl } from "@/lib/booking";
 import {
   getDomainUrl,
+  getAssetUrl,
   getMapsUrl,
   getPhoneDisplay,
   getPhoneHref,
@@ -25,7 +24,7 @@ const QUICK_LINKS = [
   { label: "Catering", href: "/catering" },
   { label: "Gallery", href: "/gallery" },
   { label: "About Us", href: "/about" },
-  { label: "Reservations", href: "/#reserve" },
+  { label: "WhatsApp Us", href: "whatsapp" },
 ];
 
 const DEFAULT_SOCIAL_URLS: Record<string, string> = {
@@ -45,9 +44,16 @@ function getStayConnectedUrl(name: string, configuredUrl: string | null, site: S
   return defaultEntry?.[1] || "";
 }
 
-function getStayConnectedIcon(name: string) {
+function getStaticStayConnectedIcon(name: string) {
   const iconName = name.toLowerCase();
 
+  if (iconName.includes("youtube") || iconName.includes("you tube")) {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M21.6 7.2a2.8 2.8 0 0 0-2-2C17.8 4.7 12 4.7 12 4.7s-5.8 0-7.6.5a2.8 2.8 0 0 0-2 2A29 29 0 0 0 2 12a29 29 0 0 0 .4 4.8a2.8 2.8 0 0 0 2 2c1.8.5 7.6.5 7.6.5s5.8 0 7.6-.5a2.8 2.8 0 0 0 2-2A29 29 0 0 0 22 12a29 29 0 0 0-.4-4.8ZM10 15.5v-7l6 3.5-6 3.5Z" />
+      </svg>
+    );
+  }
   if (iconName.includes("instagram")) {
     return (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -104,18 +110,51 @@ function getStayConnectedIcon(name: string) {
   );
 }
 
+function getStayConnectedIcon(name: string, icon: string, site: SiteConfig) {
+  const iconUrl = icon ? getAssetUrl(icon, site) : "";
+  return (
+    <>
+      {getStaticStayConnectedIcon(name)}
+      {iconUrl && (
+        <Image
+          className="home-footer__social-image"
+          src={iconUrl}
+          alt=""
+          width={40}
+          height={40}
+          unoptimized
+          aria-hidden="true"
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export function SiteFooter() {
   const site = useSiteConfig();
   const headerModuleGroups = useHeaderModuleGroups();
   const { status: headerModulesStatus, error: headerModulesError, retry: retryHeaderModules } = useHeaderModulesStatus();
-  const stayConnectedGroup = headerModuleGroups.find(
-    (group) => group.headerCode.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_") === "STAY_CONNECTED",
-  );
+  const stayConnectedGroup = headerModuleGroups.find((group) => {
+    const headerCode = group.headerCode.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+    return ["STAY_CONNECTED", "SOCIAL_CONNECT", "SOCIAL_LINKS"].includes(headerCode);
+  });
   const stayConnectedModules = stayConnectedGroup?.modules ?? [];
   const appUrl = getDomainUrl(site, "APP");
-  const reservationUrl = getBookingCheckoutUrl(site);
   const phoneHref = getPhoneHref(site);
   const mapsUrl = getMapsUrl(site);
+  const whatsappUrl = getWhatsAppHref(site);
+  const phoneDisplay = getPhoneDisplay(site);
+  const fallbackSocialLinks = [
+    { name: "Instagram", href: DEFAULT_SOCIAL_URLS.instagram },
+    { name: "Facebook", href: DEFAULT_SOCIAL_URLS.facebook },
+    { name: "TikTok", href: DEFAULT_SOCIAL_URLS.tiktok },
+    { name: "WhatsApp", href: getWhatsAppHref(site) },
+    { name: "Google Maps", href: mapsUrl },
+    { name: "Google Reviews", href: DEFAULT_SOCIAL_URLS["google reviews"] },
+  ].filter((item) => item.href);
 
   return (
     <footer className="home-footer" id="contact">
@@ -132,35 +171,55 @@ export function SiteFooter() {
           <div className="home-footer__stay-connected">
             {headerModulesStatus === "loading" && <p role="status">Loading social links…</p>}
             {headerModulesStatus === "failed" && (
-              <p role="status" title={headerModulesError?.message}>
-                Social links are temporarily unavailable.
-                <button className="home-link" type="button" onClick={retryHeaderModules}>
-                  Retry
-                </button>
-              </p>
+              <>
+                <p role="status" title={headerModulesError?.message}>
+                  Social links are temporarily unavailable.
+                  <button className="home-link" type="button" onClick={retryHeaderModules}>
+                    Retry
+                  </button>
+                </p>
+                <div className="home-footer__social" role="group" aria-label="Stay connected links">
+                  {fallbackSocialLinks.map((item) => (
+                    <a
+                      className="home-footer__social-item"
+                      key={item.name}
+                      href={item.href}
+                      aria-label={item.name}
+                    >
+                      <span className="home-footer__social-icon">{getStayConnectedIcon(item.name, "", site)}</span>
+                    </a>
+                  ))}
+                </div>
+              </>
             )}
-            {headerModulesStatus === "loaded" && stayConnectedModules.length === 0 && mapsUrl && (
+            {headerModulesStatus === "loaded" && stayConnectedModules.length === 0 && (
               <div className="home-footer__social" role="group" aria-label="Stay connected links">
-                <a className="home-footer__social-item" href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label="Google Maps">
-                  <span className="home-footer__social-icon">{getStayConnectedIcon("Google Maps")}</span>
-                </a>
+                {fallbackSocialLinks.map((item) => (
+                  <a
+                    className="home-footer__social-item"
+                    key={item.name}
+                    href={item.href}
+                    aria-label={item.name}
+                  >
+                    <span className="home-footer__social-icon">{getStayConnectedIcon(item.name, "", site)}</span>
+                  </a>
+                ))}
               </div>
             )}
             {stayConnectedModules.length > 0 && (
               <div className="home-footer__social" role="group" aria-label="Stay connected links">
                 {stayConnectedModules.map((module) => {
                   const href = getStayConnectedUrl(module.moduleName, module.url, site, mapsUrl);
-                  const isInternal = href.startsWith("/") && !href.startsWith("//");
                   const contents = (
-                    <span className="home-footer__social-icon">{getStayConnectedIcon(module.moduleName)}</span>
+                    <span className="home-footer__social-icon">
+                      {getStayConnectedIcon(module.moduleName, module.icon, site)}
+                    </span>
                   );
                   return href ? (
                     <a
                       className="home-footer__social-item"
                       key={module.uidModuleId}
                       href={href}
-                      target={isInternal ? undefined : "_blank"}
-                      rel={isInternal ? undefined : "noopener noreferrer"}
                       aria-label={module.moduleName}
                     >
                       {contents}
@@ -189,12 +248,10 @@ export function SiteFooter() {
             {appUrl && <li><a href={`${appUrl}/categories`}>Menu</a></li>}
             {QUICK_LINKS.map((link) => (
               <li key={link.label}>
-                {link.label === "Reservations" && reservationUrl ? (
-                  <BookingLink href={reservationUrl}>
-                    {link.label}
-                  </BookingLink>
-                ) : link.label === "Reservations" ? (
-                  <span aria-disabled="true">{link.label}</span>
+                {link.href === "whatsapp" && whatsappUrl ? (
+                  <a href={whatsappUrl}>
+                    WhatsApp Us{phoneDisplay ? ` · ${phoneDisplay}` : ""}
+                  </a>
                 ) : (
                   <Link href={link.href}>{link.label}</Link>
                 )}
@@ -229,7 +286,7 @@ export function SiteFooter() {
                   <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                   <circle cx="12" cy="10" r="3" />
                 </svg>
-                {mapsUrl ? <a href={mapsUrl} target="_blank" rel="noopener noreferrer">{site.address}</a> : site.address}
+                {mapsUrl ? <a href={mapsUrl}>{site.address}</a> : site.address}
               </li>
             )}
           </ul>

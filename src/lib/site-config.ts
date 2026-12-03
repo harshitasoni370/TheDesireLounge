@@ -20,6 +20,8 @@ export interface SiteConfig {
   address: string;
   timezone: string;
   domains: WebsiteDomain[];
+  backgroundUrl: string | null;
+  carouselImages: string[];
 }
 
 type RecordValue = Record<string, unknown>;
@@ -67,6 +69,80 @@ function parseDomains(value: unknown): WebsiteDomain[] {
   );
 }
 
+function resolveMediaUrl(value: unknown, assetPrefix: string): string | null {
+  if (typeof value !== "string") return null;
+  const path = value.trim();
+  if (!path) return null;
+  if (/^(https?:)?\/\//i.test(path) || path.startsWith("data:")) return path;
+
+  const clean = path.replace(/^\/+/, "");
+  const withTenant =
+    assetPrefix && !clean.toLowerCase().startsWith(`${assetPrefix.toLowerCase()}/`)
+      ? `${assetPrefix}/${clean}`
+      : clean;
+
+  try {
+    return new URL(withTenant, `${RESTAURANT_ASSET_BASE_URL}/`).toString();
+  } catch {
+    return null;
+  }
+}
+
+function getMediaPath(value: unknown): unknown {
+  if (typeof value === "string") return value;
+  if (!isRecord(value)) return null;
+  return value.imagePath ?? value.url ?? value.imageUrl ?? value.image ?? value.src ?? value.path;
+}
+
+function parseBackground(value: unknown, assetPrefix: string): string | null {
+  let background = value;
+  if (typeof background === "string") {
+    const rawPath = background.trim();
+    if (!rawPath) return null;
+    try {
+      background = JSON.parse(rawPath) as unknown;
+    } catch {
+      return resolveMediaUrl(rawPath, assetPrefix);
+    }
+  }
+
+  if (Array.isArray(background)) {
+    return background
+      .map((item, position) => ({
+        path: getMediaPath(item),
+        order: isRecord(item) && typeof item.displayOrder === "number" ? item.displayOrder : position,
+      }))
+      .sort((a, b) => a.order - b.order)
+      .map(({ path }) => resolveMediaUrl(path, assetPrefix))
+      .find((url): url is string => !!url) ?? null;
+  }
+
+  return resolveMediaUrl(getMediaPath(background), assetPrefix);
+}
+
+function parseCarousel(value: unknown, assetPrefix: string): string[] {
+  if (typeof value === "string") {
+    if (!value.trim()) return [];
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .map((item, position) => {
+      const path = getMediaPath(item);
+      const order =
+        isRecord(item) && typeof item.displayOrder === "number" ? item.displayOrder : position;
+      return { url: resolveMediaUrl(path, assetPrefix), order };
+    })
+    .filter((entry): entry is { url: string; order: number } => !!entry.url)
+    .sort((a, b) => a.order - b.order)
+    .map((entry) => entry.url);
+}
+
 export function getSiteConfig(payload: unknown): SiteConfig {
   const record = unwrapConfig(payload);
   const logoPath = readRequiredString(record, "logoUrl");
@@ -93,6 +169,8 @@ export function getSiteConfig(payload: unknown): SiteConfig {
     address: typeof record.address === "string" ? record.address.trim() : "",
     timezone: readRequiredString(record, "timezone"),
     domains: parseDomains(record.domainsJson),
+    backgroundUrl: parseBackground(record.backgroundUrl, assetPrefix),
+    carouselImages: parseCarousel(record.carouselJson, assetPrefix),
   };
 }
 

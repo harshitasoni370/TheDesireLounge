@@ -3,12 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BookingLink } from "@/components/booking/BookingLink";
-import { EVENTS_API_PROXY_BASE_URL } from "@/lib/site";
+import { EVENTS_API_BASE_URL } from "@/lib/site";
 import { getBookingCheckoutUrl } from "@/lib/booking";
-import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { useDataRefreshVersion, useSiteConfig } from "@/components/providers/SiteConfigProvider";
 import { getAssetUrl, getTodayInTimezone } from "@/lib/site-config";
-
-const API_BASE = `${EVENTS_API_PROXY_BASE_URL}/api`;
 
 interface EventItem {
   category: string;
@@ -22,6 +20,7 @@ interface EventItem {
   venue: string;
   offer?: string;
   image: string;
+  imagePlaceholder: string;
   imageAlt: string;
   imageWidth: number;
   imageHeight: number;
@@ -50,33 +49,40 @@ interface ApiEventMaster {
   events: ApiEventMap[];
 }
 
-function parseLocalDate(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
+function dateOnlyFromDatetime(dtm: string | null): string {
+  if (!dtm) return "";
+  const match = dtm.match(/(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : "";
+}
+
+function parseLocalDate(date: string) {
+  const dateOnly = dateOnlyFromDatetime(date);
+  const [y, m, d] = dateOnly.split("-").map(Number);
+  if (!y || !m || !d) return new Date(NaN);
   return new Date(y, m - 1, d);
 }
 
-function formatDisplayDate(iso: string) {
-  const date = parseLocalDate(iso);
-  const dd = String(date.getDate()).padStart(2, "0");
-  const mon = date.toLocaleString("en-GB", { month: "short" });
-  return `${dd} ${mon}`;
+function formatDisplayDate(date: string) {
+  const parsed = parseLocalDate(date);
+  if (Number.isNaN(parsed.getTime())) return dateOnlyFromDatetime(date) || "Date unavailable";
+  const dd = String(parsed.getDate()).padStart(2, "0");
+  const mon = parsed.toLocaleString("en-GB", { month: "short" });
+  const year = parsed.getFullYear();
+  return `${dd} ${mon} ${year}`;
 }
 
 function formatTimeFromDatetime(dtm: string) {
   if (!dtm) return "10:00 PM onwards";
-  const t = dtm.split(" ")[1];
-  if (!t) return "10:00 PM onwards";
-  const [hh, mm] = t.split(":").map(Number);
-  if (isNaN(hh) || isNaN(mm)) return "10:00 PM onwards";
+  const match = dtm.match(/[T\s](\d{1,2}):(\d{2})(?::\d{2})?/);
+  if (!match) return "10:00 PM onwards";
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 23 || mm > 59) {
+    return "10:00 PM onwards";
+  }
   const suffix = hh >= 12 ? "PM" : "AM";
   const hour12 = ((hh + 11) % 12) + 1;
   return `${String(hour12).padStart(2, "0")}:${String(mm).padStart(2, "0")} ${suffix} onwards`;
-}
-
-function dateOnlyFromDatetime(dtm: string | null): string {
-  if (!dtm) return "";
-  const d = dtm.split(" ")[0];
-  return d || "";
 }
 
 function getStatus(start: string, end: string, today: Date): Status {
@@ -99,11 +105,46 @@ function slugify(text: string) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
 
-function resolveEventImage(apiImagePath: string, site: ReturnType<typeof useSiteConfig>) {
-  if (apiImagePath && apiImagePath.trim()) {
-    return { src: getAssetUrl(apiImagePath, site), width: 1024, height: 1024 };
+function escapeXml(text: string) {
+  return text.replace(/[<>&'"]/g, (character) => {
+    switch (character) {
+      case "&":
+        return "&amp;";
+      case "<":
+        return "&lt;";
+      case ">":
+        return "&gt;";
+      case "'":
+        return "&apos;";
+      default:
+        return "&quot;";
+    }
+  });
+}
+
+function createEventPlaceholderImage(title: string) {
+  const lines: string[] = [];
+  for (const word of title.trim().split(/\s+/).filter(Boolean)) {
+    const lastLine = lines[lines.length - 1];
+    if (lastLine && `${lastLine} ${word}`.length <= 22) {
+      lines[lines.length - 1] = `${lastLine} ${word}`;
+    } else {
+      lines.push(word);
+    }
   }
-  return { src: "", width: 1024, height: 1024 };
+  const titleMarkup = (lines.length ? lines : ["Event"])
+    .map((line, index) => `<tspan x="600" dy="${index === 0 ? 0 : 68}">${escapeXml(line)}</tspan>`)
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#17110e"/><stop offset="1" stop-color="#382114"/></linearGradient><radialGradient id="glow"><stop stop-color="#bd7738" stop-opacity=".42"/><stop offset="1" stop-color="#bd7738" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="800" fill="url(#bg)"/><circle cx="600" cy="400" r="430" fill="url(#glow)"/><circle cx="600" cy="400" r="330" fill="none" stroke="#d7a268" stroke-opacity=".22" stroke-width="2"/><text x="600" y="270" fill="#e1ae76" font-family="Arial,sans-serif" font-size="28" letter-spacing="12" text-anchor="middle">EVENT NIGHT</text><path d="M430 310h340" stroke="#c9955e" stroke-width="2" opacity=".8"/><text x="600" y="390" fill="#fff8ef" font-family="Arial,sans-serif" font-size="64" font-weight="700" text-anchor="middle">${titleMarkup}</text><text x="600" y="620" fill="#d8c3ad" font-family="Arial,sans-serif" font-size="22" letter-spacing="7" text-anchor="middle">THE DESIRE LOUNGE</text></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
+function resolveEventImage(apiImagePath: string, eventTitle: string, site: ReturnType<typeof useSiteConfig>) {
+  const placeholder = createEventPlaceholderImage(eventTitle);
+  if (apiImagePath && apiImagePath.trim()) {
+    return { src: getAssetUrl(apiImagePath, site), placeholder, width: 1024, height: 1024 };
+  }
+  return { src: placeholder, placeholder, width: 1024, height: 1024 };
 }
 
 function mapApiToEventItem(master: ApiEventMaster, map: ApiEventMap, site: ReturnType<typeof useSiteConfig>): EventItem {
@@ -111,7 +152,7 @@ function mapApiToEventItem(master: ApiEventMaster, map: ApiEventMap, site: Retur
   const end = dateOnlyFromDatetime(map.dtmEndDatetime) || start;
   const startDate = parseLocalDate(start);
   const month = startDate.toLocaleString("en-GB", { month: "long" });
-  const image = resolveEventImage(map.strImagePath, site);
+  const image = resolveEventImage(map.strImagePath, master.eventName, site);
   return {
     category: slugify(master.strEventType || master.eventName),
     month,
@@ -124,6 +165,7 @@ function mapApiToEventItem(master: ApiEventMaster, map: ApiEventMap, site: Retur
     venue: map.strVenue || site.branchName,
     offer: map.strEntry || undefined,
     image: image.src,
+    imagePlaceholder: image.placeholder,
     imageAlt: `${master.eventName} event at ${site.siteName}`,
     imageWidth: image.width,
     imageHeight: image.height,
@@ -133,6 +175,7 @@ function mapApiToEventItem(master: ApiEventMaster, map: ApiEventMap, site: Retur
 
 export function EventsSchedule() {
   const site = useSiteConfig();
+  const refreshVersion = useDataRefreshVersion();
   const searchParams = useSearchParams();
   const bookingContext = {
     companyId: searchParams.get("companyId") || searchParams.get("cid") || site.companyId,
@@ -158,7 +201,7 @@ export function EventsSchedule() {
       companyId: bookingContext.companyId,
       branchId: bookingContext.branchId,
     });
-    fetch(`${API_BASE}/Event/GetEvents?${params}`, {
+    fetch(`${EVENTS_API_BASE_URL}/Event/GetEvents?${params}`, {
       headers: { Accept: "application/json" },
       signal: controller.signal,
     })
@@ -192,10 +235,14 @@ export function EventsSchedule() {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         const error = reason instanceof Error ? reason : new Error(String(reason));
         console.error("Events API unavailable.", error);
-        setEventResponse({ key: requestKey, items: [], error });
+        setEventResponse((current) =>
+          current.key === requestKey && current.error === null
+            ? current
+            : { key: requestKey, items: [], error },
+        );
       });
     return () => controller.abort();
-  }, [bookingContext.branchId, bookingContext.companyId, requestKey, site]);
+  }, [bookingContext.branchId, bookingContext.companyId, refreshVersion, requestKey, site]);
 
   const events = useMemo(() => {
     const withStatus = items.map((item) => ({
@@ -274,20 +321,23 @@ export function EventsSchedule() {
               });
               return (
                 <article className={`event-card${isPast ? " event-card--past" : ""}`} key={item.title + item.start}>
-                  {item.image && (
-                    <div className="event-card__media">
-                      <span className={`event-card__badge event-card__badge--${status}`}>{badgeLabel}</span>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={item.image}
-                        alt={item.imageAlt || item.title}
-                        width={item.imageWidth || 1024}
-                        height={item.imageHeight || 1024}
-                        loading="lazy"
-                        style={{ objectFit: "cover", width: "100%", height: "100%" }}
-                      />
-                    </div>
-                  )}
+                  <div className="event-card__media">
+                    <span className={`event-card__badge event-card__badge--${status}`}>{badgeLabel}</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.image}
+                      alt={item.imageAlt || item.title}
+                      width={item.imageWidth || 1024}
+                      height={item.imageHeight || 1024}
+                      loading="lazy"
+                      onError={(event) => {
+                        if (event.currentTarget.getAttribute("src") !== item.imagePlaceholder) {
+                          event.currentTarget.src = item.imagePlaceholder;
+                        }
+                      }}
+                      style={{ objectFit: "cover", width: "100%", height: "100%" }}
+                    />
+                  </div>
                   <div className="event-card__body">
                     <h3 className="event-card__title">{item.title}</h3>
                     <ul className="event-card__meta">

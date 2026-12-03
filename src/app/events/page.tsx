@@ -33,18 +33,16 @@ function EventsContent() {
               </svg>
             ),
           },
-          {
-            label: "Reserve a Table",
-            href: "/#reserve",
-            booking: { category: "EVENT", reservationCategory: "EVENT" },
-            variant: "ghost",
-            icon: (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <path d="M16 2v4M8 2v4M3 10h18" />
-              </svg>
-            ),
-          },
+          // {
+          //   booking: { category: "EVENT", reservationCategory: "EVENT" },
+          //   variant: "ghost",
+          //   icon: (
+          //     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          //       <rect x="3" y="4" width="18" height="18" rx="2" />
+          //       <path d="M16 2v4M8 2v4M3 10h18" />
+          //     </svg>
+          //   ),
+          // },
         ]}
       />
       <EventsSchedule />
@@ -57,11 +55,10 @@ function EventsContent() {
           </svg>
         }
         title="Save Your Spot"
-        text="Check the latest event schedule and reserve a table for your next visit."
+        text="Check the latest event schedule and contact us on WhatsApp for your next visit."
         script="Eat. Chill. Celebrate."
-        ctaLabel="Reserve a Table"
+        ctaLabel="WhatsApp Us"
         ctaHref="/#reserve"
-        booking={{ category: "EVENT", reservationCategory: "EVENT" }}
       />
     </main>
   );

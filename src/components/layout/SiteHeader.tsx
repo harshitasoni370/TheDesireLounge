@@ -178,11 +178,11 @@ export function SiteHeader() {
             </BookingLink>
           ) : (
             <span className="site-header__cta" aria-disabled="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2" />
-              <path d="M16 2v4M8 2v4M3 10h18M8 15h2M8 18h2M14 15h2M14 18h2" />
-            </svg>
-            <span>Reserve a Table</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <path d="M16 2v4M8 2v4M3 10h18M8 15h2M8 18h2M14 15h2M14 18h2" />
+              </svg>
+              <span>Reserve a Table</span>
             </span>
           )}
           <button

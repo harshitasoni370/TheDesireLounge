@@ -1,16 +1,14 @@
 "use client";
 
 import { HeroAnimate } from "@/components/common/HeroAnimate";
-import { BookingLink } from "@/components/booking/BookingLink";
 import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
-import { getBookingCheckoutUrl, type BookingOptions } from "@/lib/booking";
+import { getPhoneDisplay, getWhatsAppHref } from "@/lib/site-config";
 
 export interface HeroCta {
   label: string;
   href: string;
   variant?: "primary" | "ghost";
   icon?: React.ReactNode;
-  booking?: BookingOptions;
 }
 
 export function PageHero({
@@ -33,10 +31,13 @@ export function PageHero({
   ctas: HeroCta[];
 }) {
   const site = useSiteConfig();
+  const whatsappUrl = getWhatsAppHref(site);
+  const phoneDisplay = getPhoneDisplay(site);
+  const background = site.backgroundUrl ?? bgImage;
 
   return (
     <section className={`gallery-hero${className ? ` ${className}` : ""}`} id={id} aria-labelledby={`${id}-heading`}>
-      <div className="gallery-hero__bg" style={{ backgroundImage: `url('${bgImage}')` }} role="img" aria-label={bgAlt} />
+      <div className="gallery-hero__bg" style={{ backgroundImage: `url(${JSON.stringify(background)})` }} role="img" aria-label={bgAlt} />
       <div className="gallery-hero__overlay" aria-hidden="true" />
 
       <HeroAnimate className="gallery-hero__content home-container">
@@ -47,20 +48,17 @@ export function PageHero({
         <p className="gallery-hero__copy hero-anim">{copy}</p>
         <div className="gallery-hero__ctas hero-anim">
           {ctas.map((cta) => {
-            const href = cta.booking || cta.href === "/#reserve"
-              ? getBookingCheckoutUrl(site, cta.booking)
-              : cta.href;
+            const href = cta.href === "/#reserve" ? whatsappUrl : cta.href;
             const className = `btn ${cta.variant === "ghost" ? "btn-ghost gallery-hero__book" : "btn-primary"}`;
 
-            return href && (cta.booking || cta.href === "/#reserve") ? (
-              <BookingLink key={cta.label} href={href} className={className}>
+            return href ? (
+              <a
+                key={cta.label}
+                href={href}
+                className={className}
+              >
                 {cta.icon}
-                {cta.label}
-              </BookingLink>
-            ) : href ? (
-              <a key={cta.label} href={href} className={className}>
-                {cta.icon}
-                {cta.label}
+                {cta.href === "/#reserve" ? `WhatsApp Us${phoneDisplay ? ` · ${phoneDisplay}` : ""}` : cta.label}
               </a>
             ) : (
               <span key={cta.label} className={className} aria-disabled="true">

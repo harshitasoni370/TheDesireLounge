@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { useDataRefreshVersion, useSiteConfig } from "@/components/providers/SiteConfigProvider";
 import { GALLERY_API_BASE_URL, GALLERY_API_ENDPOINTS, GALLERY_ASSET_BASE_URL } from "@/lib/site";
 
 interface GalleryImage {
@@ -14,8 +14,11 @@ interface GalleryImage {
 
 interface GalleryVideo {
   src: string;
+  youtubeId: string | null;
+  thumbnailSrc: string | null;
   name: string;
   ext: string;
+  title: string;
   alt: string;
 }
 
@@ -29,8 +32,13 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 function getVideoTitle(video: GalleryVideo) {
+  if (video.title) return video.title;
   if (/^whatsapp video/i.test(video.name)) return "Desire Lounge Experience";
-  return video.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+  return "";
+}
+
+function isUrlLikeTitle(value: string) {
+  return /^(?:https?:\/\/|www\.)/i.test(value) || /(?:^|\/)watch\?v=/i.test(value);
 }
 
 type LightboxItem = { kind: "image"; item: GalleryImage } | { kind: "video"; item: GalleryVideo };
@@ -85,6 +93,32 @@ function resolveGalleryAsset(path: string) {
   return new URL(path, `${GALLERY_ASSET_BASE_URL}/`).toString();
 }
 
+function getYouTubeVideoId(path: string) {
+  let url: URL;
+  try {
+    const youtubePath = /^(?:www\.)?(?:youtube\.com|youtu\.be)\//i.test(path)
+      ? `https://${path}`
+      : path;
+    url = new URL(youtubePath, "https://www.youtube.com/");
+  } catch {
+    return null;
+  }
+
+  const hostname = url.hostname.toLowerCase().replace(/^www\./, "");
+  let videoId: string | undefined;
+  if (hostname === "youtu.be") {
+    videoId = url.pathname.split("/").filter(Boolean)[0];
+  } else if (["youtube.com", "m.youtube.com", "youtube-nocookie.com"].includes(hostname)) {
+    videoId =
+      url.searchParams.get("v") ||
+      url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1];
+  } else {
+    return null;
+  }
+
+  return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
+}
+
 function normalizeImages(items: ApiRecord[]): GalleryImage[] {
   return items
     .filter(isActive)
@@ -110,11 +144,17 @@ function normalizeVideos(items: ApiRecord[]): GalleryVideo[] {
       if (!path) throw new Error("Gallery video response contains an item without videoPath.");
       const name = path.split("/").pop() || path;
       const ext = name.split(".").pop() || "";
+      const providedTitle = readText(item, "videoTitle", "title", "displayName", "caption");
+      const thumbnailPath = readText(item, "thumbnailPath");
+      const title = isUrlLikeTitle(providedTitle) ? "" : providedTitle;
       return {
         src: resolveGalleryAsset(path),
+        youtubeId: getYouTubeVideoId(path),
+        thumbnailSrc: thumbnailPath ? resolveGalleryAsset(thumbnailPath) : null,
         name,
         ext,
-        alt: `Gallery video ${name}`,
+        title,
+        alt: `Gallery video ${title || "from the gallery"}`,
       };
     });
 }
@@ -137,12 +177,14 @@ async function fetchGalleryItems(
 
 export function GalleryGrid() {
   const site = useSiteConfig();
+  const refreshVersion = useDataRefreshVersion();
   const searchParams = useSearchParams();
   const companyId = searchParams.get("companyId") || searchParams.get("cid") || site.companyId;
   const branchId = searchParams.get("branchId") || searchParams.get("bid") || site.branchId;
 
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [videos, setVideos] = useState<GalleryVideo[]>([]);
+  const loadedRequestKeyRef = useRef<string | null>(null);
   const [loadedRequestKey, setLoadedRequestKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<{ requestKey: string; message: string } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
@@ -177,22 +219,23 @@ export function GalleryGrid() {
       .then(([imageItems, videoItems]) => {
         setImages(normalizeImages(imageItems));
         setVideos(normalizeVideos(videoItems));
-        setFilter("all");
-        setShown(PAGE_SIZE);
-        setLightboxIndex(null);
+        setLoadError((current) => (current?.requestKey === requestKey ? null : current));
+        loadedRequestKeyRef.current = requestKey;
       })
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         const cause = reason instanceof Error ? reason : new Error(String(reason));
         console.error("Unable to load gallery media.", cause);
-        setLoadError({ requestKey, message: cause.message });
+        if (loadedRequestKeyRef.current !== requestKey) {
+          setLoadError({ requestKey, message: cause.message });
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadedRequestKey(requestKey);
       });
 
     return () => controller.abort();
-  }, [branchId, companyId, requestKey]);
+  }, [branchId, companyId, refreshVersion, requestKey]);
 
   useEffect(() => {
     const selectVideoTabFromHash = () => {
@@ -218,15 +261,12 @@ export function GalleryGrid() {
 
   const imageFilters = useMemo(() => {
     const categories = [...new Set(images.map((image) => image.category).filter(Boolean))];
-    return [
-      { value: "all", label: "All" },
-      ...categories.map((category) => ({
-        value: category,
-        label:
-          CATEGORY_LABELS[category] ||
-          category.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
-      })),
-    ];
+    return categories.map((category) => ({
+      value: category,
+      label:
+        CATEGORY_LABELS[category] ||
+        category.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    }));
   }, [images]);
 
   const list = useMemo(() => {
@@ -353,27 +393,48 @@ export function GalleryGrid() {
                   <img src={img.src} alt={img.alt} loading="lazy" />
                 </button>
               ))
-            : (visible as GalleryVideo[]).map((vid, i) => (
-                <button type="button" key={vid.src} className="gallery-mosaic__item gallery-mosaic__item--video gallery-video-thumb" onClick={() => openLightbox(i)}>
-                  <video
-                    className="gallery-video-thumb__media"
-                    src={vid.src}
-                    poster="/images/index-hero-bg.webp"
-                    muted
-                    playsInline
-                    preload="metadata"
-                    aria-label={getVideoTitle(vid)}
-                    onLoadedData={(event) => event.currentTarget.closest("button")?.classList.add("is-ready")}
-                    onError={(event) => event.currentTarget.closest("button")?.classList.add("is-fallback")}
-                  />
-                  <span className="gallery-play" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                      <polygon points="8 5 20 12 8 19 8 5" />
-                    </svg>
-                  </span>
-                  <span className="gallery-video-thumb__label">{getVideoTitle(vid)}</span>
-                </button>
-              ))}
+            : (visible as GalleryVideo[]).map((vid, i) => {
+                const title = getVideoTitle(vid);
+                return (
+                  <button type="button" key={vid.src} className="gallery-mosaic__item gallery-mosaic__item--video gallery-video-thumb" onClick={() => openLightbox(i)} aria-label={`Play ${title || "gallery video"}`}>
+                    {vid.youtubeId || vid.thumbnailSrc ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        className="gallery-video-thumb__media"
+                        src={vid.thumbnailSrc || `https://img.youtube.com/vi/${vid.youtubeId}/hqdefault.jpg`}
+                        alt=""
+                        loading="lazy"
+                        onLoad={(event) => event.currentTarget.closest("button")?.classList.add("is-ready")}
+                        onError={(event) => {
+                          const image = event.currentTarget;
+                          image.closest("button")?.classList.add("is-fallback");
+                          if (image.getAttribute("src") !== "/images/index-hero-bg.webp") {
+                            image.src = "/images/index-hero-bg.webp";
+                          }
+                        }}
+                      />
+                    ) : (
+                      <video
+                        className="gallery-video-thumb__media"
+                        src={vid.src}
+                        poster="/images/index-hero-bg.webp"
+                        muted
+                        playsInline
+                        preload="metadata"
+                        aria-label={title || "Gallery video"}
+                        onLoadedData={(event) => event.currentTarget.closest("button")?.classList.add("is-ready")}
+                        onError={(event) => event.currentTarget.closest("button")?.classList.add("is-fallback")}
+                      />
+                    )}
+                    <span className="gallery-play" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <polygon points="8 5 20 12 8 19 8 5" />
+                      </svg>
+                    </span>
+                    {title && <span className="gallery-video-thumb__label">{title}</span>}
+                  </button>
+                );
+              })}
         </div>
 
         <div className="gallery-more">
@@ -401,6 +462,14 @@ export function GalleryGrid() {
           <figure className="gallery-lightbox__figure">
             {activeLightboxItem.kind === "image" ? (
               <img src={activeLightboxItem.item.src} alt={activeLightboxItem.item.alt} />
+            ) : activeLightboxItem.item.youtubeId ? (
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${activeLightboxItem.item.youtubeId}?autoplay=1&rel=0`}
+                title={getVideoTitle(activeLightboxItem.item) || "Gallery video"}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+              />
             ) : failedVideoSrc === activeLightboxItem.item.src ? (
               <div className="gallery-video-unavailable" role="alert">
                 <p>This video is temporarily unavailable. Please try again later.</p>

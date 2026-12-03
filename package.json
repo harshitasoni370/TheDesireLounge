@@ -4,7 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/configure-export.mjs",
+    "dev:thedesirelounge": "NEXT_PUBLIC_WEBSITE_DOMAIN=thedesirelounge.com next dev",
+    "build": "node scripts/build.mjs",
+    "build:uat": "node scripts/build.mjs uat",
+    "build:production": "node scripts/build.mjs production",
     "start": "next start",
     "lint": "eslint"
   },

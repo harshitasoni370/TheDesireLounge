@@ -8,7 +8,7 @@ import { CtaBanner } from "@/components/shared/CtaBanner";
 export const metadata: Metadata = {
   title: "Live Sports",
   description:
-    "Browse upcoming live sports fixtures and reserve a table.",
+    "Browse upcoming live sports fixtures and contact us on WhatsApp.",
   alternates: { canonical: "/live-sports" },
 };
 
@@ -65,7 +65,7 @@ function LiveSportsContent() {
         bgAlt="Football stadium lights and crowd atmosphere for live sports night"
         title="Live Sports"
         script="Every Match. Big Screens. Better Vibes."
-        copy="Browse upcoming football and cricket fixtures, then reserve a table to watch the action."
+        copy="Browse upcoming football and cricket fixtures, then contact us on WhatsApp."
         ctas={[
           {
             label: "View Fixtures",
@@ -77,18 +77,17 @@ function LiveSportsContent() {
               </svg>
             ),
           },
-          {
-            label: "Reserve for Match Night",
-            href: "/#reserve",
-            booking: { category: "LIVE_SPORTS", reservationCategory: "LIVE_SPORTS" },
-            variant: "ghost",
-            icon: (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" />
-                <path d="M16 2v4M8 2v4M3 10h18" />
-              </svg>
-            ),
-          },
+          // {
+          //   label: "WhatsApp Us",
+          //   href: "/#reserve",
+          //   variant: "ghost",
+          //   icon: (
+          //     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          //       <rect x="3" y="4" width="18" height="18" rx="2" />
+          //       <path d="M16 2v4M8 2v4M3 10h18" />
+          //     </svg>
+          //   ),
+          // },
         ]}
       />
       <HighlightsStrip items={HIGHLIGHTS} ariaLabel="Sports lounge highlights" />
@@ -102,11 +101,10 @@ function LiveSportsContent() {
           </svg>
         }
         title="Make it a Match Night"
-        text="Reserve a table for kick-off and catch every moment on our big screens."
+        text="Contact us on WhatsApp for kick-off and catch every moment on our big screens."
         script="Eat. Chill. Cheer."
-        ctaLabel="Reserve a Table"
+        ctaLabel="WhatsApp Us"
         ctaHref="/#reserve"
-        booking={{ category: "LIVE_SPORTS", reservationCategory: "LIVE_SPORTS" }}
       />
     </main>
   );

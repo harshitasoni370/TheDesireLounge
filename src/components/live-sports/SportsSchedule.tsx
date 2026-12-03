@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BookingLink } from "@/components/booking/BookingLink";
-import { useSiteConfig } from "@/components/providers/SiteConfigProvider";
+import { useDataRefreshVersion, useSiteConfig } from "@/components/providers/SiteConfigProvider";
 import { getBookingCheckoutUrl } from "@/lib/booking";
 import { RESTAURANT_API_BASE_URL, RESTAURANT_API_ENDPOINTS } from "@/lib/site";
 import { getTodayInTimezone } from "@/lib/site-config";
@@ -82,12 +82,6 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 const LIVE_SPORTS_API = RESTAURANT_API_ENDPOINTS.liveSports;
 const LIVE_SPORTS_COMPETITIONS_API = RESTAURANT_API_ENDPOINTS.liveSportsCompetitions;
 
-function getApiBase() {
-  const configured = process.env.NEXT_PUBLIC_LIVE_SPORTS_BASE?.trim();
-  if (!configured) return RESTAURANT_API_BASE_URL;
-  const baseUrl = configured.replace(/\/+$/, "");
-  return /\/api$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api`;
-}
 /* ------------------------------------------------------------------ *
  * Response helpers
  * The API can answer with a bare array, or wrap it in data / result /
@@ -209,6 +203,7 @@ function buildBookingUrl(
     teamAway: item.teams.split(" vs ")[1] || "",
     venue: item.venue,
     dateStart: item.start,
+    dateEnd: item.end,
     uaeTime: item.time,
     channel: item.channel,
   };
@@ -232,6 +227,7 @@ function buildBookingUrl(
     teamAway: details.teamAway,
     venue: item.venue,
     dateStart: item.start,
+    dateEnd: item.end,
     uaeTime: item.time,
     channel: item.channel,
     extraDetails: JSON.stringify(details),
@@ -251,7 +247,7 @@ function isAbort(error: unknown) {
  * show the unavailable state and let the user retry.
  */
 async function requestJson(path: string, body: Record<string, string>, signal: AbortSignal): Promise<unknown> {
-  const url = `${getApiBase()}${path}`;
+  const url = `${RESTAURANT_API_BASE_URL}${path}`;
 
   try {
     const response = await fetch(url, {
@@ -286,6 +282,7 @@ async function requestJson(path: string, body: Record<string, string>, signal: A
 
 export function SportsSchedule() {
   const site = useSiteConfig();
+  const refreshVersion = useDataRefreshVersion();
   const searchParams = useSearchParams();
   const companyId = searchParams.get("companyId") || searchParams.get("cid") || site.companyId;
   const branchId = searchParams.get("branchId") || searchParams.get("bid") || site.branchId;
@@ -333,19 +330,23 @@ export function SportsSchedule() {
 
     Promise.all([competitionsRequest, fixturesRequest]).then(([competitions, result]) => {
       if (!active || !result) return;
-      setApiState({
-        key: requestKey,
-        fixtures: result.fixtures.length ? result.fixtures : null,
-        competitions,
-        loadError: result.loadError,
-      });
+      setApiState((current) =>
+        current.key === requestKey && !current.loadError && result.loadError
+          ? current
+          : {
+              key: requestKey,
+              fixtures: result.fixtures.length ? result.fixtures : null,
+              competitions,
+              loadError: result.loadError,
+            },
+      );
     });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [companyId, branchId, reloadKey, requestKey]);
+  }, [companyId, branchId, refreshVersion, reloadKey, requestKey]);
 
   const retry = useCallback(() => setReloadKey((n) => n + 1), []);
 
@@ -645,11 +646,15 @@ export function SportsSchedule() {
                   <dd>{item.channel}</dd>
                 </div>
               </dl>
-              {bookingUrl && (
+              {/* {item.status === "past" ? (
+                <span className="event-card__btn event-card__btn--ended">Fixture Ended</span>
+              ) : bookingUrl ? (
                 <BookingLink className="sports-card__book" href={buildBookingUrl(item, bookingContext, site)}>
-                  Book a Table
+                  Reserve
                 </BookingLink>
-              )}
+              ) : (
+                <span className="event-card__btn event-card__btn--ended">Booking unavailable</span>
+              )} */}
             </article>
           ))}
         </div>
@@ -671,6 +676,7 @@ export function SportsSchedule() {
                 <th scope="col">UAE Time</th>
                 <th scope="col">Channel</th>
                 <th scope="col">Status</th>
+                {/* <th scope="col">Reserve</th> */}
               </tr>
             </thead>
             <tbody>
@@ -695,6 +701,17 @@ export function SportsSchedule() {
                   <td>
                     <span className={`sports-card__status sports-card__status--${item.status}`}>{statusLabel(item.status)}</span>
                   </td>
+                  {/* <td>
+                    {item.status === "past" ? (
+                      <span className="event-card__btn event-card__btn--ended">Fixture Ended</span>
+                    ) : bookingUrl ? (
+                      <BookingLink className="sports-card__book sports-table__book" href={buildBookingUrl(item, bookingContext, site)}>
+                        Reserve
+                      </BookingLink>
+                    ) : (
+                      <span className="event-card__btn event-card__btn--ended">Unavailable</span>
+                    )}
+                  </td> */}
                 </tr>
               ))}
             </tbody>

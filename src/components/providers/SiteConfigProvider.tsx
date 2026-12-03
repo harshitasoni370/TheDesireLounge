@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { HEADER_MODULES_API_URL, WEBSITE_CONFIG_API_URL } from "@/lib/site";
 import { getHeaderModuleGroups, type HeaderModuleGroup } from "@/lib/header-modules";
@@ -8,6 +8,7 @@ import { getDomainUrl, getSiteConfig, type SiteConfig } from "@/lib/site-config"
 
 const SiteConfigContext = createContext<SiteConfig | null>(null);
 const HeaderModulesContext = createContext<HeaderModuleGroup[] | null>(null);
+const DataRefreshContext = createContext(0);
 type HeaderModulesStatus = {
   status: "loading" | "loaded" | "failed";
   error: Error | null;
@@ -15,6 +16,7 @@ type HeaderModulesStatus = {
 };
 type HeaderModulesLoadState = Pick<HeaderModulesStatus, "status" | "error">;
 const HeaderModulesStatusContext = createContext<HeaderModulesStatus | null>(null);
+const DATA_REFRESH_INTERVAL_MS = 15_000;
 
 export function useSiteConfig() {
   const site = useContext(SiteConfigContext);
@@ -34,9 +36,14 @@ export function useHeaderModulesStatus() {
   return state;
 }
 
+export function useDataRefreshVersion() {
+  return useContext(DataRefreshContext);
+}
+
 export function SiteConfigProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [site, setSite] = useState<SiteConfig | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [headerModuleGroups, setHeaderModuleGroups] = useState<HeaderModuleGroup[]>([]);
   const [headerModulesStatus, setHeaderModulesStatus] = useState<HeaderModulesLoadState>({
     status: "loading",
@@ -45,6 +52,19 @@ export function SiteConfigProvider({ children }: { children: React.ReactNode }) 
   const [headerModulesRetryKey, setHeaderModulesRetryKey] = useState(0);
   const [error, setError] = useState<Error | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const hasLoadedSite = useRef(false);
+  const companyId = site?.companyId;
+  const branchId = site?.branchId;
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setRefreshVersion((version) => version + 1);
+      }
+    }, DATA_REFRESH_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,27 +80,34 @@ export function SiteConfigProvider({ children }: { children: React.ReactNode }) 
         if (!response.ok) throw new Error(`Website configuration API returned ${response.status}.`);
         return response.json() as Promise<unknown>;
       })
-      .then((payload) => setSite(getSiteConfig(payload)))
+      .then((payload) => {
+        const nextSite = getSiteConfig(payload);
+        const nextSiteJson = JSON.stringify(nextSite);
+        hasLoadedSite.current = true;
+        setSite((current) =>
+          current && JSON.stringify(current) === nextSiteJson ? current : nextSite,
+        );
+      })
       .catch((reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         const cause = reason instanceof Error ? reason : new Error(String(reason));
         console.error(`Unable to load website configuration for domain "${domain}".`, cause);
-        setError(cause);
+        if (!hasLoadedSite.current) setError(cause);
       });
 
     return () => controller.abort();
-  }, [retryKey]);
+  }, [refreshVersion, retryKey]);
 
   useEffect(() => {
-    if (!site) return;
+    if (!companyId || !branchId) return;
 
     const controller = new AbortController();
 
     Promise.resolve()
       .then(() => {
         const url = new URL(HEADER_MODULES_API_URL);
-        url.searchParams.set("companyId", site.companyId);
-        url.searchParams.set("branchId", site.branchId);
+        url.searchParams.set("companyId", companyId);
+        url.searchParams.set("branchId", branchId);
         return fetch(url, {
           headers: { Accept: "application/json" },
           signal: controller.signal,
@@ -99,11 +126,13 @@ export function SiteConfigProvider({ children }: { children: React.ReactNode }) 
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         const cause = reason instanceof Error ? reason : new Error(String(reason));
         console.error("Unable to load header modules.", cause);
-        setHeaderModulesStatus({ status: "failed", error: cause });
+        setHeaderModulesStatus((current) =>
+          current.status === "loaded" ? current : { status: "failed", error: cause },
+        );
       });
 
     return () => controller.abort();
-  }, [site, headerModulesRetryKey]);
+  }, [branchId, companyId, headerModulesRetryKey, refreshVersion]);
 
   useEffect(() => {
     if (!site) return;
@@ -156,21 +185,23 @@ export function SiteConfigProvider({ children }: { children: React.ReactNode }) 
   }
 
   return (
-    <SiteConfigContext.Provider value={site}>
-      <HeaderModulesContext.Provider value={headerModuleGroups}>
-        <HeaderModulesStatusContext.Provider
-          value={{
-            ...headerModulesStatus,
-            retry: () => {
-              setHeaderModuleGroups([]);
-              setHeaderModulesStatus({ status: "loading", error: null });
-              setHeaderModulesRetryKey((key) => key + 1);
-            },
-          }}
-        >
-          {children}
-        </HeaderModulesStatusContext.Provider>
-      </HeaderModulesContext.Provider>
-    </SiteConfigContext.Provider>
+    <DataRefreshContext.Provider value={refreshVersion}>
+      <SiteConfigContext.Provider value={site}>
+        <HeaderModulesContext.Provider value={headerModuleGroups}>
+          <HeaderModulesStatusContext.Provider
+            value={{
+              ...headerModulesStatus,
+              retry: () => {
+                setHeaderModuleGroups([]);
+                setHeaderModulesStatus({ status: "loading", error: null });
+                setHeaderModulesRetryKey((key) => key + 1);
+              },
+            }}
+          >
+            {children}
+          </HeaderModulesStatusContext.Provider>
+        </HeaderModulesContext.Provider>
+      </SiteConfigContext.Provider>
+    </DataRefreshContext.Provider>
   );
 }
